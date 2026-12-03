@@ -182,7 +182,7 @@ class UserProfile:
         self.profiles: Dict[str, 'UserProfile'] = {}
         self.current_user: Optional[str] = None
         # Use absolute path to shared user_data directory
-        self.base_dir = Path("/Users/pup/dressup/user_data")
+        self.base_dir = Path(__file__).resolve().parents[1] / "user_data"
         self._ensure_directories()
         self._load_all_profiles()
     
