@@ -12,6 +12,17 @@ from web_app.user_profile import UserProfile, Measurements, PhysicalFeatures, St
 from flask import Flask
 from pathlib import Path
 
+def _ollama_available():
+    """These tests call the live LLM backend; skip them when no Ollama server is reachable."""
+    try:
+        import requests
+        requests.get("http://localhost:11434", timeout=1)
+        return True
+    except Exception:
+        return False
+
+needs_ollama = unittest.skipUnless(_ollama_available(), "requires a running Ollama server")
+
 class TestEnhancedDressMaker(unittest.TestCase):
     def setUp(self):
         self.outfit_generator = OutfitGenerator()
@@ -76,6 +87,7 @@ class TestEnhancedDressMaker(unittest.TestCase):
         self.assertNotEqual(outfits[0], outfits[1])
         self.assertNotEqual(outfits[1], outfits[2])
 
+    @needs_ollama
     def test_outfit_generation(self):
         """Test the complete outfit generation process."""
         event = 'date'
@@ -186,6 +198,7 @@ class TestEnhancedDressMaker(unittest.TestCase):
         self.assertIn('suggestions', adaptation)
         self.assertIn('is_seasonally_appropriate', adaptation)
 
+    @needs_ollama
     def test_integrated_outfit_generation(self):
         """Test the complete outfit generation with all enhancements."""
         event = 'business'
