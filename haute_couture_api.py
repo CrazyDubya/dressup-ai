@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 from typing import List, Optional, Dict, Union, Any, Annotated
 import random
 import logging
@@ -449,8 +449,21 @@ class CareInstructions(BaseModel):
     drying: str
     ironing: str
     dry_cleaning: bool = False
+    dry_cleaning_note: Optional[str] = None  # free-text guidance, e.g. "Recommended"
     special_care: Optional[str] = None
     storage: Optional[str] = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def split_dry_cleaning_text(cls, data):
+        """Material specs give dry_cleaning as text ('Recommended', 'Not recommended').
+        pydantic v2 no longer coerces that to bool, so keep the text as a note and derive the flag."""
+        if isinstance(data, dict) and isinstance(data.get('dry_cleaning'), str):
+            data = dict(data)
+            text = data['dry_cleaning']
+            data.setdefault('dry_cleaning_note', text)
+            data['dry_cleaning'] = not text.strip().lower().startswith(('not', 'no'))
+        return data
 
 class DigitalProperties(BaseModel):
     """Digital properties for rendering."""
