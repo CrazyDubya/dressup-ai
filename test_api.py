@@ -198,9 +198,18 @@ def test_seasonal_materials():
         assert outfit["materials"]
         
         # Verify that the selected materials are appropriate for the season
+        shoes_material = outfit["shoes"]["material"]
+        assert shoes_material in seasonal_materials[season]["shoes"], f"Invalid shoes material {shoes_material} for {season}"
+
+        # The generator returns either a dress or a top with a bottom
+        if outfit.get("dress") is not None:
+            dress_material = outfit["dress"]["material"]
+            assert dress_material in outfit["materials"]
+            assert dress_material in seasonal_materials[season]["tops"], f"Invalid dress material {dress_material} for {season}"
+            continue
+
         top_material = outfit["top"]["material"]
         bottom_material = outfit["bottom"]["material"]
-        shoes_material = outfit["shoes"]["material"]
         
         # Check if the materials are in the available materials list
         assert top_material in outfit["materials"]
@@ -209,7 +218,6 @@ def test_seasonal_materials():
         # Check if the materials are appropriate for the season
         assert top_material in seasonal_materials[season]["tops"], f"Invalid top material {top_material} for {season}"
         assert bottom_material in seasonal_materials[season]["bottoms"], f"Invalid bottom material {bottom_material} for {season}"
-        assert shoes_material in seasonal_materials[season]["shoes"], f"Invalid shoes material {shoes_material} for {season}"
 
 def test_style_context():
     """Test outfit generation for different style contexts."""
@@ -305,7 +313,7 @@ def test_dress_generation():
     }
     
     # Make multiple requests to increase chance of getting a dress
-    for _ in range(5):
+    for _ in range(30):
         response = client.post("/api/generate/complete-outfit", json=request)
         assert response.status_code == 200
         data = response.json()
@@ -319,7 +327,7 @@ def test_dress_generation():
             assert dress["style"] in ["formal", "party"]
             return
     
-    assert False, "No dress was generated in 5 attempts for a formal event"
+    assert False, "No dress was generated in 30 attempts for a formal event"
 
 def test_legwear_generation():
     """Test legwear generation for winter events."""
@@ -332,8 +340,8 @@ def test_legwear_generation():
         "event_context": winter_context
     }
     
-    # Make multiple requests to increase chance of getting a dress with legwear
-    for _ in range(5):
+    # Dresses are random (30% for this event), so allow enough tries that a miss means a bug
+    for _ in range(30):
         response = client.post("/api/generate/complete-outfit", json=request)
         assert response.status_code == 200
         data = response.json()
@@ -342,10 +350,10 @@ def test_legwear_generation():
             if "legwear" in data["outfit"] and data["outfit"]["legwear"] is not None:
                 legwear = data["outfit"]["legwear"]
                 assert legwear["type"] in ["stockings", "tights", "leggings"]
-                assert legwear["material"] in ["nylon", "cotton", "wool"]
+                assert legwear["material"] in LEGWEAR_TYPES[legwear["type"]]["materials"]
                 return
     
-    assert False, "No legwear was generated in 5 attempts for a winter event"
+    assert False, "No legwear was generated in 30 attempts for a winter event"
 
 def test_summer_dress_no_legwear():
     """Test summer dress generation without legwear."""
@@ -359,7 +367,7 @@ def test_summer_dress_no_legwear():
     }
     
     # Make multiple requests to increase chance of getting a dress
-    for _ in range(5):
+    for _ in range(30):
         response = client.post("/api/generate/complete-outfit", json=request)
         assert response.status_code == 200
         data = response.json()
@@ -368,7 +376,7 @@ def test_summer_dress_no_legwear():
             assert data["outfit"]["legwear"] is None or data["outfit"]["legwear"]["type"] == "none"
             return
     
-    assert False, "No summer dress was generated in 5 attempts"
+    assert False, "No summer dress was generated in 30 attempts"
 
 def test_dress_legwear_combinations():
     """Test various dress and legwear combinations."""
@@ -409,7 +417,7 @@ def test_dress_legwear_combinations():
         }
         
         # Make multiple requests to increase chance of getting a dress
-        for _ in range(5):
+        for _ in range(30):
             response = client.post("/api/generate/complete-outfit", json=request)
             assert response.status_code == 200
             data = response.json()
@@ -420,7 +428,7 @@ def test_dress_legwear_combinations():
                     assert legwear["type"] in test_case["expected_legwear"]
                     return
         
-        assert False, f"No appropriate dress+legwear combination was generated in 5 attempts for {test_case['context']}"
+        assert False, f"No appropriate dress+legwear combination was generated in 30 attempts for {test_case['context']}"
 
 def test_generate_1000_outfits():
     """Test generating 1000 outfits per season (4000 total) with various combinations of contexts."""

@@ -218,43 +218,47 @@ class MeasurementEstimator:
 
         return measurements
 
-    def estimate_missing_measurements(self, profile: Dict) -> Dict:
-        """Estimate missing measurements based on provided ones."""
-        estimated = profile.copy()
-        
-        # Ensure all required fields are present
-        required_fields = {
-            'height': 165,  # cm
-            'weight': 60,   # kg
-            'bust': 85,     # cm
-            'waist': 70,    # cm
-            'hips': 90,     # cm
-            'inseam': 75,   # cm
-            'shoulder_width': 38,  # cm
-            'arm_length': 58,      # cm
-        }
-        
-        for field, default_value in required_fields.items():
+    VALID_CUP_SIZES = ('A', 'B', 'C', 'D', 'DD', 'E', 'F')
+
+    @classmethod
+    def validate_measurements(cls, measurements: Dict) -> Tuple[bool, List[str]]:
+        """Check measurements against MEASUREMENT_RANGES, cup sizes and body types.
+
+        Returns (is_valid, errors), with one error per bad value.
+        """
+        if not measurements:
+            return False, ["No measurements provided"]
+
+        errors = []
+        for key, value in measurements.items():
+            if key in cls.MEASUREMENT_RANGES:
+                limits = cls.MEASUREMENT_RANGES[key]
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    errors.append(f"{key} must be a number")
+                elif not limits.min_value <= value <= limits.max_value:
+                    errors.append(
+                        f"{key} must be between {limits.min_value} and {limits.max_value} {limits.unit}"
+                    )
+            elif key == 'cup_size' and value not in cls.VALID_CUP_SIZES:
+                errors.append(f"cup_size must be one of {', '.join(cls.VALID_CUP_SIZES)}")
+            elif key == 'body_type' and value not in {b.value for b in BodyType}:
+                errors.append(f"body_type must be one of {', '.join(b.value for b in BodyType)}")
+        return len(errors) == 0, errors
+
+    @classmethod
+    def estimate_missing_measurements(cls, profile: Dict) -> Dict:
+        """Fill in missing measurements; values the profile gives are kept as given."""
+        estimated = dict(profile)
+        for field, default_value in cls.DEFAULT_MEASUREMENTS.items():
             if field not in estimated:
                 estimated[field] = default_value
-        
-        # Calculate body type if not provided
-        if 'body_type' not in estimated:
-            estimated['body_type'] = self._determine_body_type(estimated)
-        
-        # Add special requirement if not provided
-        if 'special_requirement' not in estimated:
-            estimated['special_requirement'] = SpecialRequirement.NONE.value
-        
-        # Add measurement system if not provided
-        if 'measurement_system' not in estimated:
-            estimated['measurement_system'] = MeasurementSystem.METRIC.value
-        
-        # Apply any necessary adjustments
-        estimated = self._apply_seasonal_adjustments(estimated)
-        estimated = self._apply_special_requirement_adjustments(estimated)
-        estimated = self._apply_cultural_adjustments(estimated)
-        
+        estimated.setdefault('inseam', 75)  # cm
+
+        # Work out body type and cup size from the measurements when the profile doesn't say.
+        if 'body_type' not in profile:
+            estimated['body_type'] = cls._determine_body_type(estimated)
+        if 'cup_size' not in profile:
+            estimated['cup_size'] = cls._calculate_cup_size(estimated['bust'], estimated['underbust'])
         return estimated
 
     @classmethod
@@ -384,17 +388,30 @@ class MeasurementEstimator:
         """Convert measurements to the target system."""
         return self.converter.convert_measurements(measurements, target_system)
 
-    def get_measurement_guide(self) -> Dict:
-        """Get a guide for taking measurements."""
-        guide = super().get_measurement_guide()
-        
-        # Add validation rules
-        guide['validation_rules'] = self.validation.get_validation_rules()
-        
-        # Add unit labels
-        guide['unit_labels'] = self.converter.get_unit_labels(MeasurementSystem.METRIC)
-        
-        return guide
+    MEASUREMENT_TIPS = {
+        'height': ["Stand straight against a wall without shoes", "Mark the top of your head level with the wall"],
+        'weight': ["Use a calibrated scale", "Weigh yourself in the morning"],
+        'bust': ["Keep the tape level around the fullest part of the bust", "Wear a non-padded bra"],
+        'underbust': ["Measure snugly around the ribcage just below the bust", "Breathe out before reading the tape"],
+        'waist': ["Measure around the narrowest part of the torso", "Don't pull the tape in"],
+        'hips': ["Stand with feet together", "Measure around the fullest part of the hips"],
+        'shoulder_width': ["Measure across the back from one shoulder point to the other"],
+        'arm_length': ["Measure from the shoulder point to the wrist bone", "Keep the arm relaxed at your side"],
+        'age': ["Age in whole years"],
+    }
+
+    @classmethod
+    def get_measurement_guide(cls) -> Dict:
+        """How to take each measurement, with its unit and valid range."""
+        return {
+            key: {
+                'description': limits.description,
+                'tips': cls.MEASUREMENT_TIPS.get(key, []),
+                'unit': limits.unit,
+                'valid_range': {'min': limits.min_value, 'max': limits.max_value},
+            }
+            for key, limits in cls.MEASUREMENT_RANGES.items()
+        }
 
     def format_measurement(self, value: float, unit: str) -> str:
         """Format a measurement value with its unit."""

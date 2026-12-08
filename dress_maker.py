@@ -66,6 +66,11 @@ class OutfitComponent(BaseModel):
     surface_characteristics: List[str] = []
     draping: str = ""
     care_instructions: str = ""
+    # Shoe details from the catalogue (None for tops and bottoms)
+    heel_height: Optional[int] = None
+    heel_width: Optional[str] = None
+    open_toe: Optional[bool] = None
+    comfort_level: Optional[int] = None
 
 class OutfitData(BaseModel):
     top: OutfitComponent
@@ -377,7 +382,11 @@ class DressMaker:
             style=style,
             surface_characteristics=shoes_data.get('features', []),
             draping="",
-            care_instructions="Clean as directed"
+            care_instructions="Clean as directed",
+            heel_height=shoes_data.get('heel_height'),
+            heel_width=shoes_data.get('heel_width'),
+            open_toe=shoes_data.get('open_toe'),
+            comfort_level=shoes_data.get('comfort_level')
         )
 
         # Add material details from specs

@@ -365,7 +365,7 @@ class HauteCoutureProfile(BaseModel):
     budget_range: str
     timeline: str
 
-    @field_validator('style_preferences', 'color_preferences', 'fabric_preferences', 'special_requirements')
+    @field_validator('style_preferences', 'color_preferences', 'fabric_preferences', 'special_requirements', mode='before')
     @classmethod
     def validate_list_fields(cls, v):
         """Validate that list fields are properly formatted."""
@@ -442,15 +442,24 @@ class SustainabilityInfo(BaseModel):
     water_usage: Optional[float] = None  # liters per kg
     carbon_footprint: Optional[float] = None  # kg CO2 per kg
     notes: Optional[str] = None
+    # Fields the fabric catalogue (material_specs.HAUTE_COUTURE_MATERIALS) records
+    origin: Optional[str] = None
+    organic: bool = False
+    vegan: bool = False
+    cruelty_free: bool = False
+    supplier: Optional[str] = None
 
 class CareInstructions(BaseModel):
     """Care instructions model."""
     washing: str
     drying: str
     ironing: str
-    dry_cleaning: bool = False
+    # The catalogue gives advice here ("Recommended"); older data gave a yes/no.
+    dry_cleaning: Union[bool, str] = False
     special_care: Optional[str] = None
     storage: Optional[str] = None
+    special_instructions: List[str] = Field(default_factory=list)
+    aging_characteristics: Optional[str] = None
 
 class DigitalProperties(BaseModel):
     """Digital properties for rendering."""
@@ -460,6 +469,11 @@ class DigitalProperties(BaseModel):
     metallic_map: Optional[str] = None
     displacement_map: Optional[str] = None
     render_settings: Optional[Dict[str, Any]] = None
+    # Fields the fabric catalogue records
+    pbr_params: Optional[Dict[str, float]] = None
+    texture_maps: Optional[Dict[str, str]] = None
+    swatch_url: Optional[str] = None
+    preview_url: Optional[str] = None
 
 class MaterialDetail(BaseModel):
     """Enhanced material detail model with comprehensive properties."""

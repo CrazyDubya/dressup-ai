@@ -52,7 +52,7 @@ POST /api/generate/complete-outfit
 | Field | Type | Description |
 |-------|------|-------------|
 | event_type | string | Type of event (casual, formal, etc.) |
-| formality_level | number | Formality level (1-5) |
+| formality_level | number | Formality level (1-10; 7 and up is formal) |
 | weather_conditions | array | List of weather conditions |
 | time_of_day | string | Time of day (morning, afternoon, evening) |
 | season | string | Season (spring, summer, fall, winter) |

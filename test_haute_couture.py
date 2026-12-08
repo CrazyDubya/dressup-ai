@@ -147,7 +147,8 @@ def test_haute_couture_design_creation():
                 "height": 170,
                 "bust": 90,
                 "waist": 70,
-                "hips": 95
+                "hips": 95,
+                "shoulder_width": 38
             },
             "style_preferences": ["elegant", "modern"],
             "color_preferences": ["black", "white"],
@@ -156,9 +157,11 @@ def test_haute_couture_design_creation():
             "event_details": {
                 "type": "gala",
                 "season": "winter",
-                "formality": "black tie"
+                "formality": "black tie",
+                "time": "evening",
+                "venue": "ballroom"
             },
-            "budget_range": "high",
+            "budget_range": "high-end",
             "timeline": "3 months"
         }
     )
@@ -203,7 +206,8 @@ def test_haute_couture_outfit_generation():
                 "height": 170,
                 "bust": 90,
                 "waist": 70,
-                "hips": 95
+                "hips": 95,
+                "shoulder_width": 38
             },
             "style_preferences": ["elegant", "modern"],
             "color_preferences": ["black", "white"],
@@ -212,9 +216,11 @@ def test_haute_couture_outfit_generation():
             "event_details": {
                 "type": "gala",
                 "season": "winter",
-                "formality": "black tie"
+                "formality": "black tie",
+                "time": "evening",
+                "venue": "ballroom"
             },
-            "budget_range": "high",
+            "budget_range": "high-end",
             "timeline": "3 months"
         }
     )

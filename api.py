@@ -1,9 +1,9 @@
-from fastapi import FastAPI, HTTPException, Request, Response, Depends, status
+from fastapi import FastAPI, HTTPException, Request, Response, Depends, status, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from typing import List, Optional, Dict, Union
+from typing import Any, List, Optional, Dict, Union
 import random
 import json
 from measurement_utils import MeasurementEstimator, BodyType, SpecialRequirement, MeasurementSystem
@@ -271,23 +271,11 @@ app.add_middleware(
 # Initialize material specifications
 material_specs = MaterialSpecifications()
 
-# Material and legwear constants for testing
-MATERIAL_COMBINATIONS = {
-    "spring": ["cotton", "linen", "silk", "lightweight wool"],
-    "summer": ["cotton", "linen", "silk", "bamboo", "modal"],
-    "fall": ["wool", "cashmere", "cotton blends", "denim"],
-    "winter": ["wool", "cashmere", "down", "fleece", "thermal"]
-}
-
-LEGWEAR_TYPES = {
-    "pants": {"seasons": ["spring", "summer", "fall", "winter"]},
-    "jeans": {"seasons": ["spring", "fall", "winter"]},
-    "shorts": {"seasons": ["spring", "summer"]},
-    "skirt": {"seasons": ["spring", "summer", "fall"]},
-    "dress": {"seasons": ["spring", "summer", "fall"]},
-    "leggings": {"seasons": ["fall", "winter", "spring"]},
-    "trousers": {"seasons": ["spring", "fall", "winter"]}
-}
+# Seasonal material and legwear tables used by the complete-outfit generator.
+from outfit_generator import (
+    MATERIAL_COMBINATIONS, LEGWEAR_TYPES, CompleteOutfitRequest,
+    MaterialSelectionError, generate_complete_outfit as build_complete_outfit,
+)
 
 class UserProfile(BaseModel):
     """User profile with measurements and preferences."""
@@ -504,27 +492,27 @@ async def get_measurement_guide():
 
 # Authenticated endpoints
 @app.post("/api/measurements/validate")
-async def validate_measurements(profile: UserProfile, user_info: Dict = Depends(get_current_user)):
-    """Validate user measurements (requires authentication)."""
+async def validate_measurements(profile: Dict[str, Any] = Body(...), user_info: Dict = Depends(get_current_user)):
+    """Validate user measurements (requires authentication).
+
+    Out-of-range values are reported as {"valid": false, "errors": [...]}, not
+    rejected with a 422, so the caller can show what to fix.
+    """
     try:
-        # Basic validation logic
         errors = []
-        
-        if profile.height and (profile.height < 100 or profile.height > 250):
-            errors.append("Height must be between 100 and 250 cm")
-        
-        if profile.weight and (profile.weight < 20 or profile.weight > 300):
-            errors.append("Weight must be between 20 and 300 kg")
-            
-        if profile.comfort_level and (profile.comfort_level < 1 or profile.comfort_level > 5):
-            errors.append("Comfort level must be between 1 and 5")
-        
+        try:
+            UserProfile(**profile)
+        except ValidationError as e:
+            errors = [
+                f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in e.errors()
+            ]
+
         logger.info(f"User {user_info['user_id']} validated measurements")
-        
+
         return JSONResponse({
             "valid": len(errors) == 0,
             "errors": errors,
-            "measurements": profile.model_dump()
+            "measurements": profile
         })
     except Exception as e:
         logger.error(f"Error validating measurements: {str(e)}")
@@ -705,99 +693,40 @@ def _complete_outfit_measurement_error(user_profile) -> Optional[str]:
 
 
 @app.post("/api/generate/complete-outfit")
-async def generate_complete_outfit(request: dict):
-    """Generate complete outfit recommendation."""
+async def generate_complete_outfit(request: Any = Body(None)):
+    """Generate a complete outfit: a dress (with legwear where it suits) or a top and bottom, plus shoes."""
+    request_id = secrets.token_hex(8)
+
+    def error(status_code: int, kind: str, message: str) -> JSONResponse:
+        return JSONResponse(status_code=status_code,
+                            content={"error": kind, "message": message, "request_id": request_id})
+
+    if not isinstance(request, dict):
+        return error(400, "Invalid request format", "Request body must be a JSON object")
+    missing = [k for k in ("user_profile", "event_context") if k not in request]
+    if missing:
+        return error(400, "Missing required fields", f"Request must contain: {', '.join(missing)}")
     # Reject impossible measurements (a negative height, say) before generating anything.
     measurement_error = _complete_outfit_measurement_error(request.get("user_profile") or {})
     if measurement_error:
-        return JSONResponse(status_code=400, content={
-            "error": "Validation error",
-            "message": measurement_error,
-            "request_id": secrets.token_hex(8),
-        })
+        return error(400, "Validation error", measurement_error)
     try:
-        # Check cache first
-        cache_key = get_cache_key(request)
-        cached_outfit = get_cached_outfit(cache_key)
-        if cached_outfit:
-            logger.info(f"Returning cached outfit for key: {cache_key[:8]}...")
-            return JSONResponse(cached_outfit)
-        
-        # Check for special requirements
-        user_profile = request.get("user_profile", {})
-        event_context = request.get("event_context", {})
-        special_requirement = user_profile.get("special_requirement")
-        
-        # Simulate async processing delay for complex generation
-        await asyncio.sleep(0.1)  # Simulate processing time
-        
-        # Advanced AI features
-        color_analysis = analyze_color_harmony(user_profile.get("color_preferences", []))
-        style_match = calculate_style_compatibility(
-            user_profile.get("style_preferences", []), 
-            event_context.get("event_type", "casual")
-        )
-        pattern_analysis = generate_pattern_recommendations(
-            user_profile.get("style_preferences", []),
-            event_context.get("season", "spring")
-        )
-        
-        # Adjust heel height based on special requirements
-        heel_height = "flat" if special_requirement == "PREGNANT" else "low"
-        
-        # Use AI analysis to enhance outfit
-        primary_colors = color_analysis.get("primary_colors", ["white", "navy", "brown"])
-        recommended_styles = style_match.get("recommended_styles", ["casual", "classic"])
-        
-        outfit = {
-            "outfit": {
-                "style_preferences": recommended_styles[:2],
-                "color_preferences": primary_colors[:3],
-                "materials": ["cotton", "denim", "leather"],
-                "suitability": style_match.get("event_appropriateness", "high"),
-                "occasion": event_context.get("event_type", "casual gathering"),
-                "season": event_context.get("season", "summer"),
-                "formality_level": event_context.get("formality_level", 3),
-                "comfort_level": user_profile.get("comfort_level", 4),
-                "top": {
-                    "item": "Button-down shirt",
-                    "color": primary_colors[0] if primary_colors else "white",
-                    "material": "cotton",
-                    "pattern": pattern_analysis.get("recommended_patterns", ["solid"])[0]
-                },
-                "bottom": {
-                    "item": "Chinos",
-                    "color": primary_colors[1] if len(primary_colors) > 1 else "navy",
-                    "material": "cotton",
-                    "pattern": "solid"
-                },
-                "shoes": {
-                    "item": "Loafers",
-                    "color": primary_colors[2] if len(primary_colors) > 2 else "brown",
-                    "material": "leather",
-                    "heel_height": heel_height
-                },
-                "accessories": [
-                    {"item": "belt", "color": primary_colors[2] if len(primary_colors) > 2 else "brown", "material": "leather"}
-                ]
-            },
-            "outfit_id": f"outfit_{int(time.time())}",
-            "style_score": int(style_match.get("compatibility_score", 0.85) * 100),
-            "ai_analysis": {
-                "color_harmony": color_analysis,
-                "style_compatibility": style_match,
-                "pattern_recommendations": pattern_analysis
-            }
-        }
-        
-        # Cache the generated outfit
-        cache_outfit(cache_key, outfit)
-        logger.info(f"Cached new outfit for key: {cache_key[:8]}...")
-        
-        return JSONResponse(outfit)
+        outfit_request = CompleteOutfitRequest(**request)
+    except ValidationError as e:
+        return error(400, "Validation error", "; ".join(
+            f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in e.errors()))
+    except TypeError as e:
+        return error(400, "Validation error", str(e))
+    try:
+        outfit = build_complete_outfit(outfit_request)
+    except MaterialSelectionError as e:
+        logger.error(f"Material selection error (request {request_id}): {e}")
+        return error(500, "Material selection error", str(e))
     except Exception as e:
-        logger.error(f"Error generating complete outfit: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error generating complete outfit (request {request_id}): {e}")
+        return error(500, "Outfit generation error", str(e))
+    logger.info(f"Generated complete outfit (request {request_id})")
+    return JSONResponse({"outfit": outfit.model_dump(), "request_id": request_id})
 
 # Advanced AI endpoints
 @app.post("/api/ai/color-analysis")
