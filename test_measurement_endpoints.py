@@ -1,4 +1,13 @@
 import pytest
+
+pytest.skip(
+    "Written for a Flask blueprint (measurement_endpoints.measurement_bp) that has never been in "
+    "this repository; the app is FastAPI, and test_api.py covers the same /api/measurements "
+    "endpoints with a different response contract.",
+    allow_module_level=True,
+)
+
+import pytest
 from measurement_endpoints import measurement_bp
 from measurement_utils import MeasurementEstimator, BodyType
 import json

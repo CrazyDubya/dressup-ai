@@ -1,3 +1,9 @@
+import pytest
+
+# web_app.dress_maker imports the OpenAI client, which setup.py lists but
+# requirements.txt does not; several tests also call a local Ollama server.
+pytest.importorskip("openai", reason="openai is not installed (listed in setup.py, not requirements.txt)")
+
 import unittest
 from web_app.dress_maker import (
     OutfitGenerator, StyleAnalyzer, OutfitCombinationEngine,

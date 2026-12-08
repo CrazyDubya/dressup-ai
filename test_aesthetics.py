@@ -58,7 +58,7 @@ def test_aesthetic_quality():
             "season": "winter",
             "dress_code": "haute couture"
         },
-        "budget_range": "unlimited",
+        "budget_range": "luxury",
         "timeline": "2 months"
     }
     
@@ -77,12 +77,12 @@ def test_aesthetic_quality():
         "Style": ", ".join(profile["style_preferences"])
     })
     
-    if result["design"]:
+    if result["design_concept"]:
         print_section("DESIGN CONCEPT", {
-            "Name": result["design"]["design_name"],
-            "Silhouette": result["design"]["silhouette"],
-            "Complexity Level": result["design"]["complexity_level"],
-            "Estimated Hours": result["design"]["estimated_hours"]
+            "Name": result["design_concept"]["design_name"],
+            "Silhouette": result["design_concept"]["silhouette"],
+            "Complexity Level": result["design_concept"]["complexity_level"],
+            "Estimated Hours": result["design_concept"]["estimated_hours"]
         })
     
     if result["materials"]:
@@ -109,11 +109,11 @@ def test_aesthetic_quality():
             for cost in result["material_costs"]
         ])
     
-    if result["construction_notes"]:
-        print_section("CONSTRUCTION TECHNIQUES", result["construction_notes"])
+    if result["construction_techniques"]:
+        print_section("CONSTRUCTION TECHNIQUES", result["construction_techniques"])
     
-    if result["quality_control_points"]:
-        print_section("QUALITY CONTROL", result["quality_control_points"])
+    if result["quality_control"]:
+        print_section("QUALITY CONTROL", result["quality_control"])
     
     if result.get("avant_garde_details"):
         print_section("AVANT-GARDE ELEMENTS", result["avant_garde_details"])
