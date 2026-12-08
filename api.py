@@ -687,9 +687,34 @@ async def generate_shoes(request: dict):
         logger.error(f"Error generating shoes: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+COMPLETE_OUTFIT_MEASUREMENTS = ("height", "weight", "bust", "waist", "hips", "inseam", "shoe_size")
+
+
+def _complete_outfit_measurement_error(user_profile) -> Optional[str]:
+    """Check the profile's measurements against the UserProfile ranges; return a message, or None if they fit."""
+    if not isinstance(user_profile, dict):
+        return "user_profile must be an object"
+    measurements = {k: user_profile[k] for k in COMPLETE_OUTFIT_MEASUREMENTS if user_profile.get(k) is not None}
+    try:
+        UserProfile(**measurements)
+    except ValidationError as e:
+        return "; ".join(
+            f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}" for err in e.errors()
+        )
+    return None
+
+
 @app.post("/api/generate/complete-outfit")
 async def generate_complete_outfit(request: dict):
     """Generate complete outfit recommendation."""
+    # Reject impossible measurements (a negative height, say) before generating anything.
+    measurement_error = _complete_outfit_measurement_error(request.get("user_profile") or {})
+    if measurement_error:
+        return JSONResponse(status_code=400, content={
+            "error": "Validation error",
+            "message": measurement_error,
+            "request_id": secrets.token_hex(8),
+        })
     try:
         # Check cache first
         cache_key = get_cache_key(request)
